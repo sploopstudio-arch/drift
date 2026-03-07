@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>drift</title>
+  <style>
+    body { font-family: system-ui; margin: 0; padding: 16px; background: #fafafa; color: #333; font-size: 13px; }
+    h1 { font-size: 18px; color: #2563EB; margin: 0 0 4px; }
+    .subtitle { color: #888; font-size: 11px; margin-bottom: 16px; }
+    .stats { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+    .stats-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
+    .stats-label { color: #666; }
+    .stats-value { font-weight: 600; }
+    button { background: #2563EB; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 13px; }
+    button:hover { background: #1d4ed8; }
+    .json-area { background: #1e1e1e; color: #d4d4d4; border-radius: 8px; padding: 12px; margin-top: 12px; overflow: auto; max-height: 400px; font-family: 'Consolas', monospace; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+    .empty { color: #999; text-align: center; padding: 24px; }
+  </style>
+</head>
+<body>
+  <h1>drift</h1>
+  <p class="subtitle">AI会話キャプチャ - デバッグパネル</p>
+
+  <div class="stats">
+    <div class="stats-row">
+      <span class="stats-label">会話数</span>
+      <span class="stats-value" id="conversation-count">-</span>
+    </div>
+    <div class="stats-row">
+      <span class="stats-label">メッセージ総数</span>
+      <span class="stats-value" id="message-count">-</span>
+    </div>
+    <div class="stats-row">
+      <span class="stats-label">ストレージ使用量</span>
+      <span class="stats-value" id="storage-size">-</span>
+    </div>
+  </div>
+
+  <button id="refresh-btn">リフレッシュ</button>
+
+  <div id="json-output" class="json-area">
+    <span class="empty">読み込み中...</span>
+  </div>
+
+  <script src="panel.js"></script>
+</body>
+</html>

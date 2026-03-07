@@ -1,0 +1,17 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+*.swp
+*.swo
+
+# Claude Code
+.claude/
+
+# Node (if needed later)
+node_modules/
+
+# Build output
+dist/
