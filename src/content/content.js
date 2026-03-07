@@ -104,30 +104,53 @@
     return element.matches(s.streaming) || !!element.closest(s.streaming) || !!element.querySelector(s.streaming);
   }
 
+  // --- メッセージコンテナ解決 ---
+  function resolveMessageContainer(element) {
+    const s = selectors;
+    // 要素自体がメッセージコンテナならそのまま返す
+    if (element.matches(s.assistantMessage) || element.matches(s.userMessage)) {
+      return element;
+    }
+    if (element.matches(s.assistantFallback) || element.matches(s.userFallback)) {
+      return element;
+    }
+    // 子要素の場合、最も近い親コンテナを返す
+    return element.closest(s.assistantMessage) ||
+           element.closest(s.userMessage) ||
+           element.closest(s.assistantFallback) ||
+           element.closest(s.userFallback);
+  }
+
   // --- メッセージキャプチャ ---
   function captureMessage(element) {
-    // 重複防止チェック
-    if (element.hasAttribute('data-drift-captured')) {
+    // 子要素をメッセージコンテナに解決
+    const container = resolveMessageContainer(element);
+    if (!container) {
+      return;
+    }
+
+    // 重複防止チェック（コンテナ単位）
+    if (container.hasAttribute('data-drift-captured')) {
       return;
     }
 
     // ストリーミング中はスキップ
-    if (isStreaming(element)) {
+    if (isStreaming(container)) {
       return;
     }
 
-    const role = detectRole(element);
+    const role = detectRole(container);
     if (!role) {
       return;
     }
 
-    const text = element.innerText.trim();
+    const text = container.innerText.trim();
     if (!text) {
       return;
     }
 
-    // キャプチャ済みマーク
-    element.setAttribute('data-drift-captured', 'true');
+    // キャプチャ済みマーク（コンテナに付与）
+    container.setAttribute('data-drift-captured', 'true');
 
     const conversationId = getOrCreateConversationId();
     const now = new Date().toISOString();
