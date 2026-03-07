@@ -17,3 +17,11 @@
 - [x] panel.html: タブUI + Canvas要素 + ES Modules化
 - [x] panel.js: タブ切り替え + engine/river統合 + 自動更新 + リサイズ対応
 - [x] 統合検証（Chromeに読み込み → Riverビュー動作確認）
+
+## Phase 2-A: ChatGPT/Gemini対応
+- [x] selectors.js: ChatGPT/Geminiセレクタ追加
+- [x] manifest.json: 3サービスURL統合（1エントリ）
+- [x] content.js: サービス検出汎用化 + ストリーミング検知サービス別対応
+- [x] engine.js: serviceフィールド追加
+- [x] river.js: サービス別色分け
+- [ ] 実サイト検証（ChatGPT/Geminiでの動作確認 — セレクタ調整が必要な場合あり）

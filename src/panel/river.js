@@ -163,6 +163,7 @@ export class RiverRenderer {
         width: segmentWidth,
         type,
         opacity: config.opacity,
+        service: seg.service || 'claude',
       });
 
       y += height + SEGMENT_PADDING;
@@ -179,8 +180,7 @@ export class RiverRenderer {
     const { y, height, centerX, width, type, opacity } = layout;
     const halfW = width / 2;
 
-    // Phase 1: claude固定
-    const color = SERVICE_COLORS.claude;
+    const color = SERVICE_COLORS[layout.service] || SERVICE_COLORS.claude;
     const fillColor = hexToRgba(color, opacity);
 
     // 左岸・右岸のベジェ曲線で川の形状を描画
@@ -287,9 +287,8 @@ export class RiverRenderer {
     const prevHalfW = prevLayout.width / 2;
     const nextHalfW = nextLayout.width / 2;
 
-    // Phase 1: claude固定。接続部は薄めのopacity
     const avgOpacity = (prevLayout.opacity + nextLayout.opacity) / 2 * 0.7;
-    const color = hexToRgba(SERVICE_COLORS.claude, avgOpacity);
+    const color = hexToRgba(SERVICE_COLORS[prevLayout.service] || SERVICE_COLORS.claude, avgOpacity);
 
     // 左岸接続
     ctx.beginPath();

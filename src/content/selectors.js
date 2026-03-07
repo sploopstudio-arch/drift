@@ -1,14 +1,27 @@
 // Content ScriptではES Modulesが使えないため、グローバル変数パターンを使用
 const SELECTORS = {
+  // Claude (claude.ai)
   claude: {
-    // AI返答コンテナ
     assistantMessage: '.font-claude-response',
-    // ユーザーメッセージコンテナ
     userMessage: '.font-user-message',
-    // ストリーミング中の属性
     streaming: '[data-is-streaming="true"]',
-    // フォールバックセレクタ
     assistantFallback: '[data-testid="assistant-message"]',
     userFallback: '[data-testid="user-message"]',
+  },
+  // ChatGPT (chatgpt.com)
+  chatgpt: {
+    assistantMessage: '[data-message-author-role="assistant"]',
+    userMessage: '[data-message-author-role="user"]',
+    streaming: '.result-streaming',
+    assistantFallback: 'article[data-testid^="conversation-turn-"] .markdown',
+    userFallback: 'article[data-testid^="conversation-turn-"] .whitespace-pre-wrap',
+  },
+  // Gemini (gemini.google.com)
+  gemini: {
+    assistantMessage: 'model-response',
+    userMessage: 'user-query',
+    streaming: '.streaming',
+    assistantFallback: '.model-response-text',
+    userFallback: '.query-text',
   }
 };

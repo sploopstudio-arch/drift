@@ -137,6 +137,7 @@ const processToday = (conversations) => {
         allMessages.push({
           ...msg,
           conversationId: conv.id || convKey,
+          service: conv.service || 'claude',
         });
       }
     }
@@ -176,6 +177,7 @@ const processToday = (conversations) => {
     return {
       id: `seg_${index}`,
       conversationId: messages[0].conversationId,
+      service: messages[0].service || 'claude',
       startTime: messages[0].timestamp,
       endTime: messages[messages.length - 1].timestamp,
       messages,

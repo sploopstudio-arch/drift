@@ -1,14 +1,45 @@
 (function() {
   'use strict';
 
+  // --- サービス検出 ---
+  function detectService() {
+    const host = location.hostname;
+    if (host.includes('claude.ai')) return 'claude';
+    if (host.includes('chatgpt.com')) return 'chatgpt';
+    if (host.includes('gemini.google.com')) return 'gemini';
+    return null;
+  }
+
+  const currentService = detectService();
+  if (!currentService) {
+    console.log('[drift] 未対応サービス:', location.hostname);
+    return; // IIFEからearly return
+  }
+  const selectors = SELECTORS[currentService];
+
   // --- 状態管理 ---
   let currentConversationId = null;
   let currentUrl = location.href;
 
   // --- 会話ID管理 ---
   function getConversationIdFromUrl() {
-    const match = location.pathname.match(/\/chat\/([0-9a-f-]{36})/);
-    return match ? match[1] : null;
+    const path = location.pathname;
+    switch (currentService) {
+      case 'claude': {
+        const m = path.match(/\/chat\/([0-9a-f-]{36})/);
+        return m ? m[1] : null;
+      }
+      case 'chatgpt': {
+        const m = path.match(/\/c\/([0-9a-f-]{36})/);
+        return m ? m[1] : null;
+      }
+      case 'gemini': {
+        const m = path.match(/\/app\/([a-zA-Z0-9_-]+)/);
+        return m ? m[1] : null;
+      }
+      default:
+        return null;
+    }
   }
 
   function getOrCreateConversationId() {
@@ -34,7 +65,7 @@
 
   // --- メッセージ要素の検出 ---
   function detectRole(element) {
-    const s = SELECTORS.claude;
+    const s = selectors;
 
     // プライマリセレクタで判定
     if (element.matches(s.userMessage) || element.closest(s.userMessage)) {
@@ -56,20 +87,20 @@
   }
 
   function findMessageElements(root) {
-    const s = SELECTORS.claude;
-    const selectors = [
+    const s = selectors;
+    const selectorList = [
       s.assistantMessage,
       s.userMessage,
       s.assistantFallback,
       s.userFallback
     ];
-    const combined = selectors.join(', ');
+    const combined = selectorList.join(', ');
     return root.querySelectorAll(combined);
   }
 
   // --- ストリーミング判定 ---
   function isStreaming(element) {
-    const s = SELECTORS.claude;
+    const s = selectors;
     return element.matches(s.streaming) || !!element.closest(s.streaming) || !!element.querySelector(s.streaming);
   }
 
@@ -120,7 +151,7 @@
       if (!conversations[conversationId]) {
         conversations[conversationId] = {
           id: 'conv_' + conversationId,
-          service: 'claude',
+          service: currentService,
           url: location.href,
           createdAt: message.timestamp,
           updatedAt: message.timestamp,
@@ -148,16 +179,19 @@
   // --- MutationObserver ---
   function handleMutations(mutations) {
     for (const mutation of mutations) {
-      // 属性変更: data-is-streaming が削除された場合（ストリーミング完了）
-      if (mutation.type === 'attributes' && mutation.attributeName === 'data-is-streaming') {
+      // 属性変更: ストリーミング完了の検知（サービス別）
+      if (mutation.type === 'attributes') {
         const target = mutation.target;
-        if (target.getAttribute('data-is-streaming') === 'false') {
-          // ストリーミング完了 → メッセージ要素を探してキャプチャ
+        const streamingCompleted = (
+          (currentService === 'claude' && mutation.attributeName === 'data-is-streaming' && target.getAttribute('data-is-streaming') === 'false') ||
+          (currentService === 'chatgpt' && mutation.attributeName === 'class' && !target.classList.contains('result-streaming'))
+        );
+
+        if (streamingCompleted) {
           const role = detectRole(target);
           if (role) {
             captureMessage(target);
           } else {
-            // 子孫にメッセージ要素がある場合
             const elements = findMessageElements(target);
             elements.forEach(el => captureMessage(el));
           }
@@ -196,7 +230,6 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-is-streaming']
     });
     console.log('[drift] MutationObserver開始');
     return observer;
@@ -255,7 +288,7 @@
 
   function init() {
     currentConversationId = getOrCreateConversationId();
-    console.log('[drift] 初期化, conversationId:', currentConversationId);
+    console.log('[drift] 初期化 [' + currentService + '], conversationId:', currentConversationId);
 
     scanExistingMessages();
     startObserver();
