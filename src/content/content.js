@@ -129,6 +129,11 @@
       }
 
       const conv = conversations[conversationId];
+      const isDuplicate = conv.messages.some(m => m.role === message.role && m.text === message.text);
+      if (isDuplicate) {
+        console.log('[drift] 重複メッセージをスキップ:', message.role, '(' + message.charCount + '文字)');
+        return;
+      }
       conv.messages.push(message);
       conv.updatedAt = message.timestamp;
       conv.url = location.href;

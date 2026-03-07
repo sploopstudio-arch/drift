@@ -9,3 +9,11 @@
 - [x] アイコン（プレースホルダー）
 - [x] CLAUDE.md: Content Script例外ルール追記
 - [ ] 統合検証（Chromeに読み込み → claude.aiで動作確認）
+
+## Phase 1: Riverビュー
+- [x] engine.js: セグメント分割エンジン新規作成
+- [x] river.js: Canvas描画エンジン新規作成
+- [x] content.js: メッセージ重複チェック追加
+- [x] panel.html: タブUI + Canvas要素 + ES Modules化
+- [x] panel.js: タブ切り替え + engine/river統合 + 自動更新 + リサイズ対応
+- [x] 統合検証（Chromeに読み込み → Riverビュー動作確認）

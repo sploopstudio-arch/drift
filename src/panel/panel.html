@@ -7,6 +7,14 @@
     body { font-family: system-ui; margin: 0; padding: 16px; background: #fafafa; color: #333; font-size: 13px; }
     h1 { font-size: 18px; color: #2563EB; margin: 0 0 4px; }
     .subtitle { color: #888; font-size: 11px; margin-bottom: 16px; }
+    .tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid #e5e7eb; padding-bottom: 0; }
+    .tab { background: none; color: #888; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 16px; cursor: pointer; font-size: 13px; }
+    .tab:hover { color: #333; }
+    .tab.active { color: #2563EB; border-bottom-color: #2563EB; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    #river-container { overflow-y: auto; }
+    #river-canvas { display: block; }
     .stats { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
     .stats-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
     .stats-label { color: #666; }
@@ -19,29 +27,46 @@
 </head>
 <body>
   <h1>drift</h1>
-  <p class="subtitle">AI会話キャプチャ - デバッグパネル</p>
+  <p class="subtitle" id="date-label">読み込み中...</p>
 
-  <div class="stats">
-    <div class="stats-row">
-      <span class="stats-label">会話数</span>
-      <span class="stats-value" id="conversation-count">-</span>
+  <!-- タブ -->
+  <div class="tabs">
+    <button class="tab active" data-tab="river">River</button>
+    <button class="tab" data-tab="debug">Debug</button>
+  </div>
+
+  <!-- Riverタブ -->
+  <div id="tab-river" class="tab-content active">
+    <div id="river-container">
+      <canvas id="river-canvas"></canvas>
     </div>
-    <div class="stats-row">
-      <span class="stats-label">メッセージ総数</span>
-      <span class="stats-value" id="message-count">-</span>
+    <div id="river-empty" class="empty" style="display:none;">今日はまだ川が流れていません</div>
+  </div>
+
+  <!-- Debugタブ -->
+  <div id="tab-debug" class="tab-content" style="display:none;">
+    <div class="stats">
+      <div class="stats-row">
+        <span class="stats-label">会話数</span>
+        <span class="stats-value" id="conversation-count">-</span>
+      </div>
+      <div class="stats-row">
+        <span class="stats-label">メッセージ総数</span>
+        <span class="stats-value" id="message-count">-</span>
+      </div>
+      <div class="stats-row">
+        <span class="stats-label">ストレージ使用量</span>
+        <span class="stats-value" id="storage-size">-</span>
+      </div>
     </div>
-    <div class="stats-row">
-      <span class="stats-label">ストレージ使用量</span>
-      <span class="stats-value" id="storage-size">-</span>
+
+    <button id="refresh-btn">リフレッシュ</button>
+
+    <div id="json-output" class="json-area">
+      <span class="empty">読み込み中...</span>
     </div>
   </div>
 
-  <button id="refresh-btn">リフレッシュ</button>
-
-  <div id="json-output" class="json-area">
-    <span class="empty">読み込み中...</span>
-  </div>
-
-  <script src="panel.js"></script>
+  <script type="module" src="panel.js"></script>
 </body>
 </html>
