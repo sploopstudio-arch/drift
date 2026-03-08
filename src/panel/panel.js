@@ -11,12 +11,15 @@ const tabs = document.querySelectorAll('.tab');
 const tabContents = {
   river: document.getElementById('tab-river'),
   keywords: document.getElementById('tab-keywords'),
+  fingerprint: document.getElementById('tab-fingerprint'),
   debug: document.getElementById('tab-debug'),
 };
 const riverCanvas = document.getElementById('river-canvas');
 const riverEmpty = document.getElementById('river-empty');
 const keywordsContainer = document.getElementById('keywords-container');
 const keywordsEmpty = document.getElementById('keywords-empty');
+const fingerprintContent = document.getElementById('fingerprint-content');
+const fingerprintEmpty = document.getElementById('fingerprint-empty');
 const refreshBtn = document.getElementById('refresh-btn');
 const saveBtn = document.getElementById('save-btn');
 const saveFeedback = document.getElementById('save-feedback');
@@ -138,6 +141,7 @@ function getScaleFromPeriod(periodValue) {
 function onPeriodChange() {
   if (activeTab === 'river') updateRiver();
   if (activeTab === 'keywords') loadAndDisplayKeywords();
+  if (activeTab === 'fingerprint') loadAndDisplayFingerprint();
 }
 
 periodSelect.addEventListener('change', onPeriodChange);
@@ -158,6 +162,7 @@ tabs.forEach(tab => {
 
     if (target === 'river') updateRiver();
     if (target === 'keywords') loadAndDisplayKeywords();
+    if (target === 'fingerprint') loadAndDisplayFingerprint();
     if (target === 'debug') loadAndDisplayDebug();
   });
 });
@@ -222,6 +227,203 @@ const SERVICE_LABELS = {
   gemini: 'Gemini',
   perplexity: 'Perplexity',
 };
+
+// --- Fingerprint表示 ---
+
+/**
+ * 数値を短縮表記にフォーマット
+ */
+function formatNumber(n) {
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  return String(n);
+}
+
+/**
+ * 横棒グラフ付きの行を生成する
+ * @param {string} label - ラベルテキスト
+ * @param {number} value - 表示する値
+ * @param {number} maxValue - 最大値（100%基準）
+ * @param {string} color - バーの色
+ * @param {string} [detail] - 追加情報（オプション）
+ * @returns {DocumentFragment}
+ */
+function createBarRow(label, value, maxValue, color, detail) {
+  const fragment = document.createDocumentFragment();
+
+  const row = document.createElement('div');
+  row.className = 'fp-row';
+
+  const labelEl = document.createElement('span');
+  labelEl.className = 'fp-label';
+  labelEl.textContent = label;
+
+  const valueWrap = document.createElement('span');
+  valueWrap.className = 'fp-value';
+  valueWrap.textContent = formatNumber(value);
+
+  if (detail) {
+    const detailEl = document.createElement('span');
+    detailEl.className = 'fp-detail';
+    detailEl.textContent = detail;
+    valueWrap.appendChild(detailEl);
+  }
+
+  row.appendChild(labelEl);
+  row.appendChild(valueWrap);
+  fragment.appendChild(row);
+
+  const bar = document.createElement('div');
+  bar.className = 'fp-bar';
+
+  const fill = document.createElement('div');
+  fill.className = 'fp-bar-fill';
+  const pct = maxValue > 0 ? Math.round((value / maxValue) * 100) : 0;
+  fill.style.width = pct + '%';
+  fill.style.backgroundColor = color;
+
+  bar.appendChild(fill);
+  fragment.appendChild(bar);
+
+  return fragment;
+}
+
+/**
+ * Fingerprintタブのデータ読み込みと表示
+ */
+async function loadAndDisplayFingerprint() {
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEY);
+    const conversations = result[STORAGE_KEY];
+    const stats = DriftEngine.computeStats(conversations);
+
+    if (stats.total.msgCount === 0) {
+      fingerprintContent.style.display = 'none';
+      fingerprintEmpty.style.display = 'block';
+      return;
+    }
+
+    fingerprintContent.style.display = 'block';
+    fingerprintEmpty.style.display = 'none';
+
+    // 既存の子要素をクリア
+    while (fingerprintContent.firstChild) {
+      fingerprintContent.removeChild(fingerprintContent.firstChild);
+    }
+
+    const mainColor = '#2563EB';
+
+    // --- セクション1: サービス別利用量 ---
+    const svcSection = document.createElement('div');
+    svcSection.className = 'fp-section stats';
+
+    const svcTitle = document.createElement('div');
+    svcTitle.className = 'fp-section-title';
+    svcTitle.textContent = 'サービス別利用量';
+    svcSection.appendChild(svcTitle);
+
+    const svcTable = document.createElement('div');
+    svcTable.className = 'fp-table';
+
+    // メッセージ数の最大値（横棒グラフ基準）
+    const svcEntries = Object.entries(stats.services);
+    const maxSvcMsg = Math.max(...svcEntries.map(([, s]) => s.msgCount), 1);
+
+    for (const [service, data] of svcEntries) {
+      const color = SERVICE_COLORS[service] || '#6b7280';
+      const label = SERVICE_LABELS[service] || service;
+      const detail = ' (' + formatNumber(data.convCount) + '会話 / ' + formatNumber(data.charCount) + '文字)';
+      svcTable.appendChild(createBarRow(label, data.msgCount, maxSvcMsg, color, detail));
+    }
+
+    svcSection.appendChild(svcTable);
+    fingerprintContent.appendChild(svcSection);
+
+    // --- セクション2: 曜日パターン ---
+    const wdSection = document.createElement('div');
+    wdSection.className = 'fp-section stats';
+
+    const wdTitle = document.createElement('div');
+    wdTitle.className = 'fp-section-title';
+    wdTitle.textContent = '曜日パターン';
+    wdSection.appendChild(wdTitle);
+
+    const wdTable = document.createElement('div');
+    wdTable.className = 'fp-table';
+
+    const weekdayLabels = ['日', '月', '火', '水', '木', '金', '土'];
+    // 月曜始まりで表示: 1,2,3,4,5,6,0
+    const weekdayOrder = [1, 2, 3, 4, 5, 6, 0];
+    const maxWd = Math.max(...Object.values(stats.weekdays), 1);
+
+    for (const dayIndex of weekdayOrder) {
+      const count = stats.weekdays[dayIndex] || 0;
+      wdTable.appendChild(createBarRow(weekdayLabels[dayIndex], count, maxWd, mainColor));
+    }
+
+    wdSection.appendChild(wdTable);
+    fingerprintContent.appendChild(wdSection);
+
+    // --- セクション3: 時間帯パターン ---
+    const tsSection = document.createElement('div');
+    tsSection.className = 'fp-section stats';
+
+    const tsTitle = document.createElement('div');
+    tsTitle.className = 'fp-section-title';
+    tsTitle.textContent = '時間帯パターン';
+    tsSection.appendChild(tsTitle);
+
+    const tsTable = document.createElement('div');
+    tsTable.className = 'fp-table';
+
+    const timeSlotLabels = {
+      morning: '朝 (6-12)',
+      afternoon: '昼 (12-18)',
+      evening: '夜 (18-24)',
+      night: '深夜 (0-6)',
+    };
+    const timeSlotOrder = ['morning', 'afternoon', 'evening', 'night'];
+    const maxTs = Math.max(...Object.values(stats.timeSlots), 1);
+
+    for (const slot of timeSlotOrder) {
+      const count = stats.timeSlots[slot] || 0;
+      tsTable.appendChild(createBarRow(timeSlotLabels[slot], count, maxTs, mainColor));
+    }
+
+    tsSection.appendChild(tsTable);
+    fingerprintContent.appendChild(tsSection);
+
+    // --- セクション4: 月別トレンド ---
+    const monthKeys = Object.keys(stats.monthly).sort((a, b) => b.localeCompare(a));
+
+    if (monthKeys.length > 0) {
+      const moSection = document.createElement('div');
+      moSection.className = 'fp-section stats';
+
+      const moTitle = document.createElement('div');
+      moTitle.className = 'fp-section-title';
+      moTitle.textContent = '月別トレンド';
+      moSection.appendChild(moTitle);
+
+      const moTable = document.createElement('div');
+      moTable.className = 'fp-table';
+
+      const maxMo = Math.max(...Object.values(stats.monthly), 1);
+
+      for (const monthKey of monthKeys) {
+        const [yyyy, mm] = monthKey.split('-');
+        const label = parseInt(yyyy, 10) + '年' + parseInt(mm, 10) + '月';
+        const count = stats.monthly[monthKey];
+        moTable.appendChild(createBarRow(label, count, maxMo, mainColor));
+      }
+
+      moSection.appendChild(moTable);
+      fingerprintContent.appendChild(moSection);
+    }
+  } catch (err) {
+    console.error('[drift] Fingerprint読み込みエラー:', err);
+  }
+}
 
 // --- Keywords表示 ---
 async function loadAndDisplayKeywords() {
@@ -487,6 +689,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     // ドロップダウン再構築（新しいデータで選択肢が増える場合）
     buildPeriodOptions().then(() => {
       if (activeTab === 'river') updateRiver();
+      if (activeTab === 'fingerprint') loadAndDisplayFingerprint();
       if (activeTab === 'debug') loadAndDisplayDebug();
     });
   }
@@ -579,6 +782,7 @@ saveBtn.addEventListener('click', async () => {
     await buildPeriodOptions();
     if (activeTab === 'river') updateRiver();
     if (activeTab === 'keywords') loadAndDisplayKeywords();
+    if (activeTab === 'fingerprint') loadAndDisplayFingerprint();
   } catch (e) {
     console.error('[drift] 保存エラー:', e);
     if (e.message && e.message.includes('Receiving end does not exist')) {

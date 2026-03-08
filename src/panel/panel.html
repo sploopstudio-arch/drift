@@ -41,6 +41,15 @@
     .keyword-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 12px; }
     .keyword-item .keyword-word { color: #333; }
     .keyword-item .keyword-count { color: #999; font-size: 11px; }
+    .fp-section { margin-bottom: 16px; }
+    .fp-section-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+    .fp-table { width: 100%; }
+    .fp-row { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
+    .fp-label { color: #666; font-size: 12px; }
+    .fp-value { font-weight: 600; text-align: right; font-size: 12px; }
+    .fp-bar { height: 4px; border-radius: 2px; background: #e5e7eb; margin-top: 4px; }
+    .fp-bar-fill { height: 100%; border-radius: 2px; }
+    .fp-detail { color: #999; font-size: 11px; margin-left: 4px; }
     .period-selector { margin-bottom: 12px; }
     #period-select {
       width: 100%;
@@ -72,6 +81,7 @@
   <div class="tabs">
     <button class="tab active" data-tab="river">River</button>
     <button class="tab" data-tab="keywords">Keywords</button>
+    <button class="tab" data-tab="fingerprint">Fingerprint</button>
     <button class="tab" data-tab="debug">Debug</button>
   </div>
 
@@ -87,6 +97,12 @@
   <div id="tab-keywords" class="tab-content" style="display:none;">
     <div id="keywords-container"></div>
     <div id="keywords-empty" class="empty keywords-empty" style="display:none;">会話を保存すると、ここにキーワードが表示されます</div>
+  </div>
+
+  <!-- Fingerprintタブ -->
+  <div id="tab-fingerprint" class="tab-content" style="display:none;">
+    <div id="fingerprint-content"></div>
+    <div id="fingerprint-empty" class="empty" style="display:none;">まだデータがありません</div>
   </div>
 
   <!-- Debugタブ -->

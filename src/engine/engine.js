@@ -280,10 +280,92 @@ const getActiveDates = (conversations) => {
   return dates;
 };
 
+/**
+ * 全会話データから統計情報を計算する純粋関数
+ * @param {Object|null} conversations - drift_conversationsの全会話オブジェクト
+ * @returns {Object} 統計情報
+ */
+const computeStats = (conversations) => {
+  const emptyResult = {
+    services: {},
+    weekdays: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 },
+    timeSlots: { morning: 0, afternoon: 0, evening: 0, night: 0 },
+    monthly: {},
+    total: { convCount: 0, msgCount: 0, charCount: 0 },
+  };
+
+  if (!conversations || typeof conversations !== 'object' || Object.keys(conversations).length === 0) {
+    return emptyResult;
+  }
+
+  const services = {};
+  const weekdays = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+  const timeSlots = { morning: 0, afternoon: 0, evening: 0, night: 0 };
+  const monthly = {};
+  let totalMsgCount = 0;
+  let totalCharCount = 0;
+
+  for (const conv of Object.values(conversations)) {
+    const service = conv.service || 'claude';
+
+    if (!services[service]) {
+      services[service] = { convCount: 0, msgCount: 0, charCount: 0 };
+    }
+    services[service].convCount++;
+
+    if (!conv.messages || !Array.isArray(conv.messages)) {
+      continue;
+    }
+
+    for (const msg of conv.messages) {
+      const chars = msg.charCount || 0;
+
+      // サービス別
+      services[service].msgCount++;
+      services[service].charCount += chars;
+
+      // 合計
+      totalMsgCount++;
+      totalCharCount += chars;
+
+      // 日時ベースの統計
+      const d = new Date(msg.timestamp);
+      if (isNaN(d.getTime())) continue;
+
+      // 曜日別
+      weekdays[d.getDay()]++;
+
+      // 時間帯別
+      const hour = d.getHours();
+      if (hour >= 6 && hour < 12) timeSlots.morning++;
+      else if (hour >= 12 && hour < 18) timeSlots.afternoon++;
+      else if (hour >= 18 && hour < 24) timeSlots.evening++;
+      else timeSlots.night++;
+
+      // 月別
+      const monthKey = toMonthString(msg.timestamp);
+      monthly[monthKey] = (monthly[monthKey] || 0) + 1;
+    }
+  }
+
+  return {
+    services,
+    weekdays,
+    timeSlots,
+    monthly,
+    total: {
+      convCount: Object.keys(conversations).length,
+      msgCount: totalMsgCount,
+      charCount: totalCharCount,
+    },
+  };
+};
+
 export const DriftEngine = {
   processToday,
   processDate,
   processMonth,
   processAll,
   getActiveDates,
+  computeStats,
 };
