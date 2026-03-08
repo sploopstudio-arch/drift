@@ -329,11 +329,58 @@
     };
   }
 
-  // --- Phase 2準備: メッセージリスナー ---
+  // --- Phase 2: テキスト内容の一括取得 ---
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'captureConversation') {
-      // Phase 2で実装: テキスト内容の一括取得
-      sendResponse({ status: 'not_implemented' });
+      try {
+        const elements = findMessageElements(document);
+        const messages = [];
+        const seen = new Set();
+
+        for (const el of elements) {
+          const container = resolveMessageContainer(el);
+          if (!container) continue;
+
+          // ストリーミング中チェック
+          if (isStreaming(container)) {
+            sendResponse({ status: 'streaming' });
+            return true;
+          }
+
+          const role = detectRole(container);
+          if (!role) continue;
+
+          const text = (container.innerText || '').trim();
+          if (!text) continue;
+
+          // 重複除去: role+textの組み合わせ
+          const key = role + '::' + text;
+          if (seen.has(key)) continue;
+          seen.add(key);
+
+          messages.push({
+            role: role,
+            text: text,
+            charCount: text.length
+          });
+        }
+
+        if (messages.length === 0) {
+          sendResponse({ status: 'empty' });
+          return true;
+        }
+
+        sendResponse({
+          status: 'ok',
+          service: currentService,
+          conversationId: getOrCreateConversationId(),
+          url: location.href,
+          messages: messages
+        });
+      } catch (e) {
+        console.error('[drift] captureConversationエラー:', e);
+        sendResponse({ status: 'error', message: e.message });
+      }
     }
     return true; // 非同期応答を許可
   });

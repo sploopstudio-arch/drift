@@ -21,8 +21,25 @@
     .stats-value { font-weight: 600; }
     button { background: #2563EB; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 13px; }
     button:hover { background: #1d4ed8; }
+    #save-btn { background: #6b7280; font-size: 12px; padding: 6px 12px; }
+    #save-btn:not(:disabled):hover { background: #4b5563; }
+    #save-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .json-area { background: #1e1e1e; color: #d4d4d4; border-radius: 8px; padding: 12px; margin-top: 12px; overflow: auto; max-height: 400px; font-family: 'Consolas', monospace; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
     .empty { color: #999; text-align: center; padding: 24px; }
+    .keywords-empty { font-size: 12px; }
+    .keyword-group { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+    .keyword-group-header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; user-select: none; }
+    .keyword-group-header:hover { background: #f9fafb; }
+    .keyword-group-header .service-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; color: #fff; }
+    .keyword-group-header .group-info { flex: 1; font-size: 12px; color: #666; }
+    .keyword-group-header .group-count { font-size: 11px; color: #999; }
+    .keyword-group-header .toggle-icon { font-size: 10px; color: #999; transition: transform 0.2s; }
+    .keyword-group.open .toggle-icon { transform: rotate(90deg); }
+    .keyword-group-body { display: none; border-top: 1px solid #e5e7eb; padding: 8px 12px; }
+    .keyword-group.open .keyword-group-body { display: block; }
+    .keyword-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 12px; }
+    .keyword-item .keyword-word { color: #333; }
+    .keyword-item .keyword-score { color: #999; font-size: 11px; font-family: 'Consolas', monospace; }
   </style>
 </head>
 <body>
@@ -32,6 +49,7 @@
   <!-- タブ -->
   <div class="tabs">
     <button class="tab active" data-tab="river">River</button>
+    <button class="tab" data-tab="keywords">Keywords</button>
     <button class="tab" data-tab="debug">Debug</button>
   </div>
 
@@ -41,6 +59,17 @@
       <canvas id="river-canvas"></canvas>
     </div>
     <div id="river-empty" class="empty" style="display:none;">今日はまだ川が流れていません</div>
+    <!-- 保存ボタン -->
+    <div id="save-area" style="margin-top: 12px;">
+      <button id="save-btn" disabled>この会話を保存</button>
+      <span id="save-feedback" style="margin-left: 8px; font-size: 11px; color: #888;"></span>
+    </div>
+  </div>
+
+  <!-- Keywordsタブ -->
+  <div id="tab-keywords" class="tab-content" style="display:none;">
+    <div id="keywords-container"></div>
+    <div id="keywords-empty" class="empty keywords-empty" style="display:none;">会話を保存すると、ここにキーワードが表示されます</div>
   </div>
 
   <!-- Debugタブ -->
