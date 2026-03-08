@@ -13,13 +13,36 @@
   const currentService = detectService();
   if (!currentService) {
     console.log('[drift] 未対応サービス:', location.hostname);
-    return; // IIFEからearly return
+    return;
   }
   const selectors = SELECTORS[currentService];
 
   // --- 状態管理 ---
   let currentConversationId = null;
   let currentUrl = location.href;
+  let scanIntervalId = null;
+  let observer = null;
+
+  // --- Extension context有効性チェック ---
+  function isContextValid() {
+    try {
+      return !!chrome.runtime?.id;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function cleanup() {
+    console.log('[drift] Extension context無効化 — 監視を停止');
+    if (scanIntervalId) {
+      clearInterval(scanIntervalId);
+      scanIntervalId = null;
+    }
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+  }
 
   // --- 会話ID管理 ---
   function getConversationIdFromUrl() {
@@ -88,14 +111,13 @@
 
   function findMessageElements(root) {
     const s = selectors;
-    const selectorList = [
-      s.assistantMessage,
-      s.userMessage,
-      s.assistantFallback,
-      s.userFallback
-    ];
-    const combined = selectorList.join(', ');
-    return root.querySelectorAll(combined);
+    // プライマリセレクタで検索
+    const primary = root.querySelectorAll([s.assistantMessage, s.userMessage].join(', '));
+    if (primary.length > 0) {
+      return primary;
+    }
+    // プライマリでヒットしなければフォールバック
+    return root.querySelectorAll([s.assistantFallback, s.userFallback].join(', '));
   }
 
   // --- ストリーミング判定 ---
@@ -121,7 +143,7 @@
            element.closest(s.userFallback);
   }
 
-  // --- メッセージキャプチャ ---
+  // --- メッセージキャプチャ（メタデータのみ — テキスト内容は保存しない） ---
   function captureMessage(element) {
     // 子要素をメッセージコンテナに解決
     const container = resolveMessageContainer(element);
@@ -144,7 +166,8 @@
       return;
     }
 
-    const text = container.innerText.trim();
+    // テキストは文字数計測にのみ使用し、保存しない
+    const text = (container.innerText || '').trim();
     if (!text) {
       return;
     }
@@ -155,11 +178,9 @@
     const conversationId = getOrCreateConversationId();
     const now = new Date().toISOString();
     const message = {
-      id: 'msg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
       role: role,
-      text: text,
+      charCount: text.length,
       timestamp: now,
-      charCount: text.length
     };
 
     saveMessage(conversationId, message);
@@ -167,13 +188,17 @@
 
   // --- Storage保存 ---
   async function saveMessage(conversationId, message) {
+    if (!isContextValid()) {
+      cleanup();
+      return;
+    }
     try {
       const data = await chrome.storage.local.get('drift_conversations');
       const conversations = data.drift_conversations || {};
 
       if (!conversations[conversationId]) {
         conversations[conversationId] = {
-          id: 'conv_' + conversationId,
+          id: conversationId,
           service: currentService,
           url: location.href,
           createdAt: message.timestamp,
@@ -183,11 +208,19 @@
       }
 
       const conv = conversations[conversationId];
-      const isDuplicate = conv.messages.some(m => m.role === message.role && m.text === message.text);
+
+      // 重複チェック: role + timestampの近接性（同一role + 3秒以内）
+      const isDuplicate = conv.messages.some(m => {
+        if (m.role !== message.role) return false;
+        const timeDiff = Math.abs(new Date(m.timestamp) - new Date(message.timestamp));
+        return timeDiff < 3000;
+      });
+
       if (isDuplicate) {
         console.log('[drift] 重複メッセージをスキップ:', message.role, '(' + message.charCount + '文字)');
         return;
       }
+
       conv.messages.push(message);
       conv.updatedAt = message.timestamp;
       conv.url = location.href;
@@ -201,6 +234,10 @@
 
   // --- MutationObserver ---
   function handleMutations(mutations) {
+    if (!isContextValid()) {
+      cleanup();
+      return;
+    }
     for (const mutation of mutations) {
       // 属性変更: ストリーミング完了の検知（サービス別）
       if (mutation.type === 'attributes') {
@@ -244,18 +281,16 @@
         }
       }
     }
-
   }
 
   function startObserver() {
-    const observer = new MutationObserver(handleMutations);
+    observer = new MutationObserver(handleMutations);
     observer.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
     });
     console.log('[drift] MutationObserver開始');
-    return observer;
   }
 
   // --- SPA遷移検知 ---
@@ -294,6 +329,15 @@
     };
   }
 
+  // --- Phase 2準備: メッセージリスナー ---
+  chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request.action === 'captureConversation') {
+      // Phase 2で実装: テキスト内容の一括取得
+      sendResponse({ status: 'not_implemented' });
+    }
+    return true; // 非同期応答を許可
+  });
+
   // --- 初期化 ---
   function scanExistingMessages() {
     const elements = findMessageElements(document);
@@ -318,7 +362,13 @@
     setupSpaDetection();
 
     // 定期スキャン: ストリーミング完了後のassistantメッセージを確実にキャプチャ
-    setInterval(scanExistingMessages, 3000);
+    scanIntervalId = setInterval(() => {
+      if (!isContextValid()) {
+        cleanup();
+        return;
+      }
+      scanExistingMessages();
+    }, 3000);
   }
 
   // document_idle で実行されるので body は存在するはず

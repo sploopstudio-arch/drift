@@ -3,7 +3,7 @@
   "name": "drift",
   "version": "0.1.0",
   "description": "AI会話の思考パターンを可視化する",
-  "permissions": ["storage", "sidePanel"],
+  "permissions": ["storage", "sidePanel", "activeTab"],
   "host_permissions": [
     "https://claude.ai/*",
     "https://chatgpt.com/*",

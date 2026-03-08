@@ -25,14 +25,14 @@ drift/
 ├── src/
 │   ├── background/         # Background Script（タブ監視）
 │   │   └── background.js
-│   ├── content/            # Content Script（DOM監視・会話抽出）
-│   │   ├── content.js
+│   ├── content/            # Content Script（DOM読み取り）
+│   │   ├── content.js      # 自動: メタデータ収集 / 手動: テキスト一括取得
 │   │   └── selectors.js    # サービス別DOMセレクタ（集約管理）
 │   ├── panel/              # Side Panel UI
 │   │   ├── panel.html
 │   │   └── panel.js
 │   ├── engine/             # 処理エンジン
-│   │   └── engine.js       # TF-IDF・類似度計算・統計処理
+│   │   └── engine.js       # セグメント分割・統計処理
 │   └── utils/              # 共通ユーティリティ
 ├── assets/                 # アイコン等の静的リソース
 ├── tasks/                  # タスク管理
@@ -41,34 +41,49 @@ drift/
     └── rules/              # コード規約
 ```
 
+## データ戦略（デュアルモード）
+
+driftは2つのデータ収集モードを持つ。規約リスクとUXのバランスを取る設計。
+
+| モード | トリガー | 保存内容 | 用途 |
+|--------|---------|---------|------|
+| **自動** | MutationObserver | メタデータのみ（role, charCount, timestamp, service） | River・Fingerprint |
+| **手動** | ユーザーがボタン押下 | テキスト内容（キーワード抽出用） | キーワードグルーピング |
+
+### 規約対応の根拠
+- 自動監視: テキスト内容を保存しない → 「OutputやDataの抽出」に該当しにくい
+- 手動保存: ユーザーの明示的アクション → 「自動的/プログラム的」に該当しにくい
+- 両モード共通: 完全ローカル保存・外部通信ゼロ
+
 ## コア機能（3つ）
 
-1. **River（今日の川）** — 当日のAI会話を川の流れとして描画
-2. **Echo（繰り返す思考）** — TF-IDF+コサイン類似度で過去会話との類似検出
-3. **Fingerprint（思考の指紋）** — 3ヶ月分の統計から思考パターンを表示
+1. **River（今日の川）** — 当日のAI会話を川の流れとして描画（自動・メタデータのみ）
+2. **Keywords（思考の地図）** — 手動保存した会話からキーワード抽出・折りたたみグループ表示
+3. **Fingerprint（思考の指紋）** — 長期統計から思考パターンを表示（量ベース + キーワード傾向）
 
 ## 対応AIサービス
 
-| サービス | URL | Phase | 色 |
-|---------|-----|-------|-----|
-| Claude | claude.ai | Phase 0（最優先） | #2563EB |
-| ChatGPT | chatgpt.com | Phase 2 | #10B981 |
-| Gemini | gemini.google.com | Phase 2 | #F59E0B |
-| Perplexity | perplexity.ai | Phase 3 | #A855F7 |
+| サービス | URL | 色 |
+|---------|-----|-----|
+| Claude | claude.ai | #2563EB |
+| ChatGPT | chatgpt.com | #10B981 |
+| Gemini | gemini.google.com | #F59E0B |
+| Perplexity | perplexity.ai | #A855F7 |
 
 ## 開発フェーズ
 
 | Phase | 内容 |
 |-------|------|
-| 0 | Claudeの会話をchrome.storage.localに保存する検証 |
-| 1 | Riverビュー完成 |
-| 2 | ChatGPT/Gemini対応 + Echo実装 |
-| 3 | Historyビュー + Chrome Web Store公開 |
-| 4 | Fingerprint本格稼働 |
+| 0 | 自動メタデータ保存（テキスト非保存）+ 3サービス対応 |
+| 1 | Riverビュー（メタデータベース） |
+| 2 | 「この会話を保存」ボタン + テキスト保存（手動） |
+| 3 | キーワード抽出（TF-IDF）+ 折りたたみグループ表示 |
+| 4 | Fingerprint + Chrome Web Store公開 |
 
 ## 設計原則
 
 - **完全ローカル**: サーバーなし・外部API通信ゼロ・データはデバイス内のみ
+- **テキスト非保存（自動時）**: 自動監視ではメタデータのみ保存。テキスト内容はユーザー操作時のみ
 - **静かなUX**: 会話中にUI・通知・バッジを一切表示しない
 - **プライバシー第一**: ソースコード全公開・データエクスポート/全削除可能
 - **DOMセレクタ管理**: `selectors.js` に集約。壊れたらこのファイルだけ更新
