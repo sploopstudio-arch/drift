@@ -9,6 +9,9 @@ Thumbs.db
 
 # Claude Code
 .claude/
+CLAUDE.md
+tasks/
+archive/
 
 # Node (if needed later)
 node_modules/
