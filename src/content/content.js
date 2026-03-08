@@ -7,6 +7,7 @@
     if (host.includes('claude.ai')) return 'claude';
     if (host.includes('chatgpt.com')) return 'chatgpt';
     if (host.includes('gemini.google.com')) return 'gemini';
+    if (host.includes('perplexity.ai')) return 'perplexity';
     return null;
   }
 
@@ -187,12 +188,51 @@
   }
 
   // --- Storage保存 ---
+  const STORAGE_QUOTA_WARN = 9 * 1024 * 1024; // 9MB（10MB上限の90%）
+
+  // ストレージ容量ベースの緊急クリーンアップ（古い順に削除）
+  // ※ 日数ベースの定期クリーンアップは panel.js の cleanupOldData() で実施
+  async function autoCleanupOldest() {
+    try {
+      const data = await chrome.storage.local.get('drift_conversations');
+      const conversations = data.drift_conversations;
+      if (!conversations || typeof conversations !== 'object') return;
+
+      // updatedAtが最も古い会話を最大10件削除
+      const entries = Object.entries(conversations);
+      if (entries.length === 0) return;
+
+      entries.sort((a, b) => {
+        const tsA = new Date(a[1].updatedAt || a[1].createdAt || 0).getTime();
+        const tsB = new Date(b[1].updatedAt || b[1].createdAt || 0).getTime();
+        return tsA - tsB;
+      });
+
+      const deleteCount = Math.min(10, Math.ceil(entries.length * 0.2));
+      for (let i = 0; i < deleteCount; i++) {
+        delete conversations[entries[i][0]];
+      }
+
+      await chrome.storage.local.set({ drift_conversations: conversations });
+      console.log('[drift] 古いデータを' + deleteCount + '件削除しました');
+    } catch (e) {
+      console.warn('[drift] autoCleanupエラー:', e);
+    }
+  }
+
   async function saveMessage(conversationId, message) {
     if (!isContextValid()) {
       cleanup();
       return;
     }
     try {
+      // ストレージ使用量チェック
+      const bytesInUse = await chrome.storage.local.getBytesInUse(null);
+      if (bytesInUse > STORAGE_QUOTA_WARN) {
+        console.warn('[drift] ストレージ使用量が90%超過 (' + Math.round(bytesInUse / 1024 / 1024 * 10) / 10 + 'MB)。古いデータを自動削除します');
+        await autoCleanupOldest();
+      }
+
       const data = await chrome.storage.local.get('drift_conversations');
       const conversations = data.drift_conversations || {};
 
@@ -331,6 +371,14 @@
 
   // --- Phase 2: テキスト内容の一括取得 ---
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    // sender検証: 自拡張機能からのメッセージのみ受け付ける
+    if (sender.id !== chrome.runtime.id) {
+      return;
+    }
+    // actionホワイトリスト
+    if (request.action !== 'captureConversation') {
+      return;
+    }
     if (request.action === 'captureConversation') {
       try {
         const elements = findMessageElements(document);

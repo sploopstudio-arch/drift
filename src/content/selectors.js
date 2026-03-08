@@ -23,5 +23,13 @@ const SELECTORS = {
     streaming: '.streaming',
     assistantFallback: '.model-response-text',
     userFallback: '.query-text',
+  },
+  // Perplexity (perplexity.ai)
+  perplexity: {
+    assistantMessage: '.prose',
+    userMessage: '[data-testid="user-message"]',
+    streaming: '.animate-pulse',
+    assistantFallback: '.markdown-body',
+    userFallback: '.whitespace-pre-wrap',
   }
 };

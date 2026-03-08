@@ -12,7 +12,6 @@ const tabContents = {
   river: document.getElementById('tab-river'),
   keywords: document.getElementById('tab-keywords'),
   fingerprint: document.getElementById('tab-fingerprint'),
-  debug: document.getElementById('tab-debug'),
 };
 const riverCanvas = document.getElementById('river-canvas');
 const riverEmpty = document.getElementById('river-empty');
@@ -20,9 +19,11 @@ const keywordsContainer = document.getElementById('keywords-container');
 const keywordsEmpty = document.getElementById('keywords-empty');
 const fingerprintContent = document.getElementById('fingerprint-content');
 const fingerprintEmpty = document.getElementById('fingerprint-empty');
-const refreshBtn = document.getElementById('refresh-btn');
 const saveBtn = document.getElementById('save-btn');
 const saveFeedback = document.getElementById('save-feedback');
+const privacyBtn = document.getElementById('privacy-btn');
+const privacyModal = document.getElementById('privacy-modal');
+const privacyClose = document.getElementById('privacy-close');
 
 // --- 初期化 ---
 const renderer = new RiverRenderer(riverCanvas);
@@ -163,7 +164,6 @@ tabs.forEach(tab => {
     if (target === 'river') updateRiver();
     if (target === 'keywords') loadAndDisplayKeywords();
     if (target === 'fingerprint') loadAndDisplayFingerprint();
-    if (target === 'debug') loadAndDisplayDebug();
   });
 });
 
@@ -488,9 +488,11 @@ async function loadAndDisplayKeywords() {
       keywordsContainer.removeChild(keywordsContainer.firstChild);
     }
 
+    const autoOpen = keywordResults.length === 1;
+
     for (const item of keywordResults) {
       const group = document.createElement('div');
-      group.className = 'keyword-group';
+      group.className = autoOpen ? 'keyword-group open' : 'keyword-group';
 
       // ヘッダー
       const header = document.createElement('div');
@@ -597,6 +599,7 @@ function filterSavedByPeriod(saved, periodValue) {
     return conversations.filter(conv => {
       if (!conv.savedAt) return false;
       const d = new Date(conv.savedAt);
+      if (isNaN(d.getTime())) return false;
       const convMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
       return convMonth === monthStr;
     });
@@ -607,6 +610,7 @@ function filterSavedByPeriod(saved, periodValue) {
     return conversations.filter(conv => {
       if (!conv.savedAt) return false;
       const d = new Date(conv.savedAt);
+      if (isNaN(d.getTime())) return false;
       const convDate = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       return convDate === dateStr;
     });
@@ -617,6 +621,7 @@ function filterSavedByPeriod(saved, periodValue) {
 
 function formatDateTime(isoString) {
   const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
   const month = d.getMonth() + 1;
   const day = d.getDate();
   const hours = String(d.getHours()).padStart(2, '0');
@@ -624,73 +629,13 @@ function formatDateTime(isoString) {
   return `${month}月${day}日 ${hours}:${minutes}`;
 }
 
-// --- Debug表示（既存ロジック維持） ---
-async function loadAndDisplayDebug() {
-  try {
-    const result = await chrome.storage.local.get(STORAGE_KEY);
-    const conversations = result[STORAGE_KEY];
-    updateStats(conversations);
-    updateJsonDisplay(conversations);
-  } catch (err) {
-    console.error('[drift] Debug読み込みエラー:', err);
-    document.getElementById('json-output').innerHTML =
-      '<span class="empty">データの読み込みに失敗しました</span>';
-  }
-}
-
-function updateStats(conversations) {
-  const countEl = document.getElementById('conversation-count');
-  const msgEl = document.getElementById('message-count');
-  const sizeEl = document.getElementById('storage-size');
-
-  if (!conversations || Object.keys(conversations).length === 0) {
-    countEl.textContent = '0';
-    msgEl.textContent = '0';
-    sizeEl.textContent = '0 B';
-    return;
-  }
-
-  const entries = Object.values(conversations);
-  const conversationCount = entries.length;
-  const messageCount = entries.reduce((sum, conv) => {
-    const messages = conv.messages || conv.turns || [];
-    return sum + (Array.isArray(messages) ? messages.length : 0);
-  }, 0);
-
-  const jsonStr = JSON.stringify(conversations);
-  const sizeBytes = new Blob([jsonStr]).size;
-
-  countEl.textContent = conversationCount.toLocaleString();
-  msgEl.textContent = messageCount.toLocaleString();
-  sizeEl.textContent = formatBytes(sizeBytes);
-}
-
-function formatBytes(bytes) {
-  if (bytes === 0) return '0 B';
-  const units = ['B', 'KB', 'MB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  const value = (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1);
-  return `${value} ${units[i] || 'MB'}`;
-}
-
-function updateJsonDisplay(conversations) {
-  const outputEl = document.getElementById('json-output');
-  if (!conversations || Object.keys(conversations).length === 0) {
-    outputEl.innerHTML = '<span class="empty">会話データなし</span>';
-    return;
-  }
-  outputEl.textContent = JSON.stringify(conversations, null, 2);
-}
-
 // --- storage変更時の自動更新 ---
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === 'local' && changes[STORAGE_KEY]) {
     console.log('[drift] ストレージ変更を検知、自動更新');
-    // ドロップダウン再構築（新しいデータで選択肢が増える場合）
     buildPeriodOptions().then(() => {
       if (activeTab === 'river') updateRiver();
       if (activeTab === 'fingerprint') loadAndDisplayFingerprint();
-      if (activeTab === 'debug') loadAndDisplayDebug();
     });
   }
   if (areaName === 'local' && changes.drift_saved) {
@@ -704,12 +649,6 @@ window.addEventListener('resize', () => {
   if (activeTab === 'river') renderer.resize();
 });
 
-// --- リフレッシュボタン ---
-refreshBtn.addEventListener('click', () => {
-  if (activeTab === 'river') updateRiver();
-  else loadAndDisplayDebug();
-});
-
 // --- 保存ボタン ---
 function showFeedback(text, color) {
   saveFeedback.textContent = text;
@@ -721,7 +660,7 @@ async function checkSaveButtonState() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const url = tab?.url || '';
-    const isSupported = ['claude.ai', 'chatgpt.com', 'gemini.google.com'].some(h => url.includes(h));
+    const isSupported = ['claude.ai', 'chatgpt.com', 'gemini.google.com', 'perplexity.ai'].some(h => url.includes(h));
     saveBtn.disabled = !isSupported;
     if (isSupported) {
       // 「AIサービスのページで使えます」の案内のみクリア（保存結果は残す）
@@ -785,11 +724,15 @@ saveBtn.addEventListener('click', async () => {
     if (activeTab === 'fingerprint') loadAndDisplayFingerprint();
   } catch (e) {
     console.error('[drift] 保存エラー:', e);
-    if (e.message && e.message.includes('Receiving end does not exist')) {
-      showFeedback('ページを再読み込みしてください', '#ef4444');
-    } else {
-      showFeedback('AIサービスのページを開いてください', '#ef4444');
-    }
+    // Content Scriptが無効（拡張リロード後、タブ未リフレッシュ等）
+    const isDisconnected = !e || !e.message ||
+      e.message.includes('Receiving end') ||
+      e.message.includes('Could not establish connection') ||
+      e.message.includes('Extension context invalidated');
+    showFeedback(
+      isDisconnected ? 'ページを再読み込みしてください' : '保存に失敗しました',
+      '#ef4444'
+    );
   } finally {
     checkSaveButtonState();
   }
@@ -808,7 +751,8 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   }
 });
 
-// --- 3ヶ月保持ポリシー ---
+// --- 3ヶ月保持ポリシー（日数ベースの定期クリーンアップ） ---
+// ※ 容量ベースの緊急クリーンアップは content.js の autoCleanupOldest() で実施
 
 /**
  * 90日以上古いデータをdrift_conversationsとdrift_savedから削除する
@@ -896,6 +840,17 @@ async function cleanupOldData() {
     console.error('[drift] データクリーンアップエラー:', err);
   }
 }
+
+// --- プライバシーポリシーモーダル ---
+privacyBtn.addEventListener('click', () => {
+  privacyModal.classList.add('open');
+});
+privacyClose.addEventListener('click', () => {
+  privacyModal.classList.remove('open');
+});
+privacyModal.addEventListener('click', (e) => {
+  if (e.target === privacyModal) privacyModal.classList.remove('open');
+});
 
 // --- 初期読み込み ---
 cleanupOldData();
