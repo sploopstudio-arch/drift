@@ -2,9 +2,15 @@
 
 const DENSITY_DIVISOR = 5000;
 const BASE_WIDTH = 30;
-const SEGMENT_PADDING = 20;
-const MARGIN_Y = 40;
-const MIN_SEGMENT_HEIGHT = 80;
+const SEGMENT_PADDING = 12;
+const MARGIN_Y = 24;
+const MAX_CANVAS_HEIGHT = 8000;
+
+const SCALE_CONFIG = {
+  day:   { divisor: 15, base: 30, minHeight: 50 },
+  month: { divisor: 40, base: 15, minHeight: 20 },
+  all:   { divisor: 80, base: 10, minHeight: 15 },
+};
 
 const SERVICE_COLORS = {
   claude: '#2563EB',
@@ -42,10 +48,11 @@ const hexToRgba = (hex, alpha) => {
 };
 
 /**
- * セグメントの高さを計算
+ * セグメントの高さを計算（scaleに応じて圧縮）
  */
-const calcSegmentHeight = (duration) => {
-  return Math.max(MIN_SEGMENT_HEIGHT, duration / 10 + 40);
+const calcSegmentHeight = (duration, scale = 'day') => {
+  const config = SCALE_CONFIG[scale] || SCALE_CONFIG.day;
+  return Math.max(config.minHeight, duration / config.divisor + config.base);
 };
 
 // --- RiverRenderer ---
@@ -55,20 +62,24 @@ export class RiverRenderer {
     this._canvas = canvas;
     this._ctx = canvas.getContext('2d');
     this._segments = [];
+    this._scale = 'day';
   }
 
   /**
    * セグメント配列を受け取り、川を描画する
+   * @param {Array} segments
+   * @param {string} scale - 'day' | 'month' | 'all'（デフォルト: 'day'）
    */
-  render(segments) {
+  render(segments, scale = 'day') {
     this._segments = segments;
+    this._scale = scale;
 
     if (!segments || segments.length === 0) {
       this._clear();
       return;
     }
 
-    this._setupCanvas(segments);
+    this._setupCanvas(segments, scale);
     this._clear();
 
     const dpr = window.devicePixelRatio || 1;
@@ -78,15 +89,17 @@ export class RiverRenderer {
     const maxWidth = canvasWidth * 0.6;
 
     // 各セグメントのレイアウト情報を事前計算
-    const layouts = this._computeLayouts(segments, canvasWidth, maxWidth);
+    const layouts = this._computeLayouts(segments, canvasWidth, maxWidth, scale);
 
-    // セグメント描画
-    for (let i = 0; i < segments.length; i++) {
+    // セグメント描画（Canvas高さ上限で打ち切り）
+    for (let i = 0; i < layouts.length; i++) {
+      if (layouts[i].y + layouts[i].height > this._logicalHeight) break;
       this._drawSegment(segments[i], layouts[i], i, canvasWidth);
     }
 
     // セグメント間の接続部描画
-    for (let i = 0; i < segments.length - 1; i++) {
+    for (let i = 0; i < layouts.length - 1; i++) {
+      if (layouts[i + 1].y > this._logicalHeight) break;
       this._drawConnection(layouts[i], layouts[i + 1], canvasWidth);
     }
   }
@@ -95,7 +108,7 @@ export class RiverRenderer {
    * canvas.parentElementの幅を取得し再設定。直前のsegmentsで再描画
    */
   resize() {
-    this.render(this._segments);
+    this.render(this._segments, this._scale);
   }
 
   // --- private ---
@@ -103,7 +116,7 @@ export class RiverRenderer {
   /**
    * canvasサイズをHiDPI対応で設定
    */
-  _setupCanvas(segments) {
+  _setupCanvas(segments, scale = 'day') {
     const dpr = window.devicePixelRatio || 1;
     const parent = this._canvas.parentElement;
     const logicalWidth = parent ? parent.clientWidth : 300;
@@ -111,10 +124,15 @@ export class RiverRenderer {
     // 全セグメントの合計高さを計算
     let totalHeight = MARGIN_Y; // 上マージン
     for (const seg of segments) {
-      totalHeight += calcSegmentHeight(seg.metrics.duration);
+      totalHeight += calcSegmentHeight(seg.metrics.duration, scale);
     }
     totalHeight += SEGMENT_PADDING * (segments.length - 1);
     totalHeight += MARGIN_Y; // 下マージン
+
+    // Canvas高さ上限
+    if (totalHeight > MAX_CANVAS_HEIGHT) {
+      totalHeight = MAX_CANVAS_HEIGHT;
+    }
 
     this._logicalWidth = logicalWidth;
     this._logicalHeight = totalHeight;
@@ -139,13 +157,13 @@ export class RiverRenderer {
   /**
    * 各セグメントのY範囲・幅・中心Xを計算
    */
-  _computeLayouts(segments, canvasWidth, maxWidth) {
+  _computeLayouts(segments, canvasWidth, maxWidth, scale = 'day') {
     const layouts = [];
     let y = MARGIN_Y;
 
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
-      const height = calcSegmentHeight(seg.metrics.duration);
+      const height = calcSegmentHeight(seg.metrics.duration, scale);
       const type = seg.metrics.type || 'normal';
       const config = TYPE_CONFIG[type] || TYPE_CONFIG.normal;
 

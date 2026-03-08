@@ -5,7 +5,8 @@
   <title>drift</title>
   <style>
     body { font-family: system-ui; margin: 0; padding: 16px; background: #fafafa; color: #333; font-size: 13px; }
-    h1 { font-size: 18px; color: #2563EB; margin: 0 0 4px; }
+    h1 { font-size: 18px; color: #2563EB; margin: 0; }
+    .header-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .subtitle { color: #888; font-size: 11px; margin-bottom: 16px; }
     .tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid #e5e7eb; padding-bottom: 0; }
     .tab { background: none; color: #888; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 16px; cursor: pointer; font-size: 13px; }
@@ -21,7 +22,7 @@
     .stats-value { font-weight: 600; }
     button { background: #2563EB; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 13px; }
     button:hover { background: #1d4ed8; }
-    #save-btn { background: #6b7280; font-size: 12px; padding: 6px 12px; }
+    #save-btn { background: #6b7280; font-size: 11px; padding: 4px 10px; }
     #save-btn:not(:disabled):hover { background: #4b5563; }
     #save-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .json-area { background: #1e1e1e; color: #d4d4d4; border-radius: 8px; padding: 12px; margin-top: 12px; overflow: auto; max-height: 400px; font-family: 'Consolas', monospace; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
@@ -39,12 +40,33 @@
     .keyword-group.open .keyword-group-body { display: block; }
     .keyword-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 12px; }
     .keyword-item .keyword-word { color: #333; }
-    .keyword-item .keyword-score { color: #999; font-size: 11px; font-family: 'Consolas', monospace; }
+    .keyword-item .keyword-count { color: #999; font-size: 11px; }
+    .period-selector { margin-bottom: 12px; }
+    #period-select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+      color: #333;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
-  <h1>drift</h1>
-  <p class="subtitle" id="date-label">読み込み中...</p>
+  <div class="header-row">
+    <h1>drift</h1>
+    <div>
+      <button id="save-btn" disabled>保存</button>
+      <span id="save-feedback" style="font-size: 11px; color: #888;"></span>
+    </div>
+  </div>
+
+  <!-- 期間セレクタ -->
+  <div class="period-selector">
+    <select id="period-select"></select>
+  </div>
 
   <!-- タブ -->
   <div class="tabs">
@@ -59,11 +81,6 @@
       <canvas id="river-canvas"></canvas>
     </div>
     <div id="river-empty" class="empty" style="display:none;">今日はまだ川が流れていません</div>
-    <!-- 保存ボタン -->
-    <div id="save-area" style="margin-top: 12px;">
-      <button id="save-btn" disabled>この会話を保存</button>
-      <span id="save-feedback" style="margin-left: 8px; font-size: 11px; color: #888;"></span>
-    </div>
   </div>
 
   <!-- Keywordsタブ -->

@@ -9,7 +9,7 @@ const DENSITY_DIVISOR = 5000;
 // --- ヘルパー ---
 
 /**
- * 今日の日付文字列を返す（例: '3月7日'）
+ * 今日の日付文字列を返す（例: '3月7日'）— 表示用
  */
 export const getTodayDateString = () => {
   const now = new Date();
@@ -17,15 +17,38 @@ export const getTodayDateString = () => {
 };
 
 /**
- * ローカルタイムゾーンで今日の日付文字列を取得（比較用）
+ * timestampからYYYY-MM-DD形式の文字列を返す（ローカルタイム）
  */
-const todayLocal = () => new Date().toLocaleDateString();
+const toDateString = (timestamp) => {
+  const d = new Date(timestamp);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
 
 /**
- * メッセージが今日のものかを判定
+ * timestampからYYYY-MM形式の文字列を返す（ローカルタイム）
  */
-const isToday = (timestamp) => {
-  return new Date(timestamp).toLocaleDateString() === todayLocal();
+const toMonthString = (timestamp) => {
+  const d = new Date(timestamp);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${yyyy}-${mm}`;
+};
+
+/**
+ * メッセージが指定日（YYYY-MM-DD）のものかを判定
+ */
+const isDateMatch = (timestamp, dateStr) => {
+  return toDateString(timestamp) === dateStr;
+};
+
+/**
+ * メッセージが指定月（YYYY-MM）のものかを判定
+ */
+const isMonthMatch = (timestamp, monthStr) => {
+  return toMonthString(timestamp) === monthStr;
 };
 
 /**
@@ -115,42 +138,19 @@ const computeMetrics = (messages) => {
   };
 };
 
-// --- メインロジック ---
+// --- セグメント分割共通ロジック ---
 
 /**
- * 全会話から今日のメッセージを抽出し、セグメントに分割して返す
+ * メッセージ配列をセグメントに分割して構造化する
+ * @param {Array} allMessages - conversationId, service付きのソート済みメッセージ配列
+ * @param {boolean} splitOnDateBoundary - 日付境界でもセグメント分割するか
+ * @returns {Array} セグメント配列
  */
-const processToday = (conversations) => {
-  if (!conversations || typeof conversations !== 'object') {
-    return [];
-  }
-
-  // 1. 全会話から今日のメッセージを抽出し、conversationIdを付与してフラット化
-  const allMessages = [];
-
-  for (const [convKey, conv] of Object.entries(conversations)) {
-    if (!conv.messages || !Array.isArray(conv.messages)) {
-      continue;
-    }
-    for (const msg of conv.messages) {
-      if (isToday(msg.timestamp)) {
-        allMessages.push({
-          ...msg,
-          conversationId: conv.id || convKey,
-          service: conv.service || 'claude',
-        });
-      }
-    }
-  }
-
-  // 2. 時系列順にソート
-  allMessages.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-
+const segmentize = (allMessages, splitOnDateBoundary = false) => {
   if (allMessages.length === 0) {
     return [];
   }
 
-  // 3. セグメント分割
   const segments = [];
   let currentSegment = [allMessages[0]];
 
@@ -160,8 +160,9 @@ const processToday = (conversations) => {
 
     const timeDiff = new Date(curr.timestamp).getTime() - new Date(prev.timestamp).getTime();
     const convChanged = curr.conversationId !== prev.conversationId;
+    const dateBoundary = splitOnDateBoundary && toDateString(prev.timestamp) !== toDateString(curr.timestamp);
 
-    if (convChanged || timeDiff >= SEGMENT_GAP_MS) {
+    if (convChanged || timeDiff >= SEGMENT_GAP_MS || dateBoundary) {
       segments.push(currentSegment);
       currentSegment = [curr];
     } else {
@@ -170,7 +171,7 @@ const processToday = (conversations) => {
   }
   segments.push(currentSegment);
 
-  // 4. 各セグメントの構造化とmetrics計算
+  // 各セグメントの構造化とmetrics計算
   return segments.map((messages, index) => {
     const metrics = computeMetrics(messages);
 
@@ -186,6 +187,103 @@ const processToday = (conversations) => {
   });
 };
 
+/**
+ * 全会話からフィルタ条件に一致するメッセージを抽出し、フラット化・ソートする
+ * @param {Object} conversations - 会話オブジェクト
+ * @param {Function} filterFn - メッセージのtimestampを受け取りboolを返す
+ * @returns {Array} ソート済みメッセージ配列
+ */
+const extractMessages = (conversations, filterFn) => {
+  if (!conversations || typeof conversations !== 'object') {
+    return [];
+  }
+
+  const allMessages = [];
+
+  for (const [convKey, conv] of Object.entries(conversations)) {
+    if (!conv.messages || !Array.isArray(conv.messages)) {
+      continue;
+    }
+    for (const msg of conv.messages) {
+      if (filterFn(msg.timestamp)) {
+        allMessages.push({
+          ...msg,
+          conversationId: conv.id || convKey,
+          service: conv.service || 'claude',
+        });
+      }
+    }
+  }
+
+  // 時系列順にソート
+  allMessages.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+
+  return allMessages;
+};
+
+// --- メインロジック ---
+
+/**
+ * 指定日（YYYY-MM-DD）のメッセージを抽出してセグメント分割
+ */
+const processDate = (conversations, dateStr) => {
+  const allMessages = extractMessages(conversations, (ts) => isDateMatch(ts, dateStr));
+  return segmentize(allMessages, false);
+};
+
+/**
+ * 指定月（YYYY-MM）のメッセージを抽出してセグメント分割
+ * 日をまたぐ場合は常にセグメント分割
+ */
+const processMonth = (conversations, monthStr) => {
+  const allMessages = extractMessages(conversations, (ts) => isMonthMatch(ts, monthStr));
+  return segmentize(allMessages, true);
+};
+
+/**
+ * 全期間のメッセージをセグメント分割
+ * 日をまたぐ場合は常にセグメント分割
+ */
+const processAll = (conversations) => {
+  const allMessages = extractMessages(conversations, () => true);
+  return segmentize(allMessages, true);
+};
+
+/**
+ * 全会話から今日のメッセージを抽出し、セグメントに分割して返す
+ * processDateの今日版ラッパー（既存コードとの互換性）
+ */
+const processToday = (conversations) => {
+  const todayStr = toDateString(Date.now());
+  return processDate(conversations, todayStr);
+};
+
+/**
+ * データがある日付のSet（YYYY-MM-DD形式）を返す
+ */
+const getActiveDates = (conversations) => {
+  if (!conversations || typeof conversations !== 'object') {
+    return new Set();
+  }
+
+  const dates = new Set();
+
+  for (const conv of Object.values(conversations)) {
+    if (!conv.messages || !Array.isArray(conv.messages)) {
+      continue;
+    }
+    for (const msg of conv.messages) {
+      dates.add(toDateString(msg.timestamp));
+    }
+  }
+
+  return dates;
+};
+
 export const DriftEngine = {
   processToday,
+  processDate,
+  processMonth,
+  processAll,
+  getActiveDates,
 };

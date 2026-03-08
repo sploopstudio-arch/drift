@@ -80,21 +80,14 @@ const tokenize = (text) => {
 };
 
 /**
- * ドキュメント（会話）のTF（Term Frequency）を計算
+ * トークンの出現頻度を計算（生の回数）
  */
-const computeTF = (tokens) => {
+const computeFreq = (tokens) => {
   const freq = {};
   for (const token of tokens) {
     freq[token] = (freq[token] || 0) + 1;
   }
-  const total = tokens.length;
-  if (total === 0) return {};
-
-  const tf = {};
-  for (const [term, count] of Object.entries(freq)) {
-    tf[term] = count / total;
-  }
-  return tf;
+  return freq;
 };
 
 /**
@@ -123,7 +116,7 @@ const computeIDF = (documentTokenSets) => {
 /**
  * 会話データ配列からキーワードを抽出する
  * @param {Array} conversations - drift_savedの会話データ配列
- * @returns {Array} - [{ conversationId, service, savedAt, keywords: [{ word, score }] }]
+ * @returns {Array} - [{ conversationId, service, savedAt, keywords: [{ word, count }] }]
  */
 const extractKeywords = (conversations) => {
   if (!Array.isArray(conversations) || conversations.length === 0) {
@@ -146,27 +139,29 @@ const extractKeywords = (conversations) => {
 
   const isSingleDoc = conversations.length === 1;
 
-  // 各会話のスコアを算出してTOP 10を返す
+  // 各会話のキーワードを出現回数ベースでTOP 10を返す
   return conversations.map((conv, idx) => {
     const tokens = docTokens[idx];
-    const tf = computeTF(tokens);
+    const freq = computeFreq(tokens);
 
-    // スコア計算: 1件のみの場合はTF（出現頻度）、複数の場合はTF-IDF
-    const scores = {};
-    for (const [term, tfVal] of Object.entries(tf)) {
-      scores[term] = isSingleDoc ? tfVal : tfVal * (idf[term] || 0);
+    // ランキング: 1件のみの場合は出現回数、複数の場合はTF-IDF重み付き
+    const ranked = {};
+    const total = tokens.length || 1;
+    for (const [term, count] of Object.entries(freq)) {
+      ranked[term] = isSingleDoc ? count : (count / total) * (idf[term] || 0);
     }
 
-    // スコア降順でTOP 10
-    const keywords = Object.entries(scores)
+    // ランキング降順でTOP 10（出現回数も付与）
+    const keywords = Object.entries(ranked)
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([word, score]) => ({ word, score }));
+      .slice(0, 20)
+      .map(([word]) => ({ word, count: freq[word] }));
 
     return {
       conversationId: conv.id,
       service: conv.service,
       savedAt: conv.savedAt,
+      convCount: conv.convCount || null,
       keywords,
     };
   });
